@@ -66,13 +66,13 @@ def final_validator(state: dict) -> dict:
 
 def report_generator(state: dict) -> dict:
     evidence, critique, validation = state.get('evidence', {}), state.get('critique', {}), state.get('validation', {})
-    answer = 'Structured analysis generated. Inspect evidence, critique and final validation below.'
+    answer = 'Structured analysis generated. Inspect evidence, critic and final validation below.'
     if os.getenv('OPENAI_API_KEY'):
         try:
             from langchain_openai import ChatOpenAI
             model = ChatOpenAI(model=os.getenv('OPENAI_MODEL', 'gpt-4o-mini'), temperature=0)
-            prompt = ('Answer the user's F1 strategy question only from supplied evidence. Distinguish observations, calculations and hypotheses. Do not invent team intent, radio, fuel, telemetry or tyre temperature. State unavailable sections and unresolved validation blockers.\nQUESTION: ' + state['question'] + '\nEVIDENCE: ' + json.dumps(evidence, default=str) + '\nCRITIQUE: ' + json.dumps(critique, default=str) + '\nVALIDATION: ' + json.dumps(validation, default=str))
+            prompt = ('Answer the F1 strategy question only from supplied evidence. Distinguish observations, calculations and hypotheses. Do not invent team intent, radio, fuel, telemetry or tyre temperatures. State unavailable sections and unresolved blockers.\nQUESTION: ' + state['question'] + '\nEVIDENCE: ' + json.dumps(evidence, default=str) + '\nCRITIQUE: ' + json.dumps(critique, default=str) + '\nVALIDATION: ' + json.dumps(validation, default=str))
             answer = model.invoke(prompt).content
         except Exception as exc:
-            answer += f' LLM report synthesis unavailable ({type(exc).__name__}).'
-    return {'report': {'title': f"{state['season']} {state['grand_prix']} — Race Strategy Analysis", 'answer': answer, 'evidence': evidence, 'critique': critique, 'validation': validation, 'disclaimer': 'Independent historical analysis, not official team data. Pace and tyre estimates are subject to confounding factors.'}}
+            answer += f' LLM synthesis unavailable ({type(exc).__name__}).'
+    return {'report': {'title': f"{state['season']} {state['grand_prix']} — Race Strategy Analysis", 'answer': answer, 'evidence': evidence, 'critique': critique, 'validation': validation, 'disclaimer': 'Independent historical analysis, not official team data. Pace and tyre estimates are confounded by race conditions.'}}
