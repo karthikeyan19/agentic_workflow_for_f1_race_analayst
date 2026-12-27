@@ -10,7 +10,7 @@ def tyre_node(state: dict) -> dict:
 
 
 def pit_node(state: dict) -> dict:
-    return {'pits': pit_analysis(state['laps'], state.get('drivers'))}
+    return {'pits': pit_analysis(state['laps'], state.get('drivers'), state.get('session'))}
 
 
 def event_node(state: dict) -> dict:

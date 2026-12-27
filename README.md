@@ -5,14 +5,16 @@ Evidence-first, iterative multi-agent workflow for analysing historical Formula 
 ## MVP
 - Load historical race-session data through FastF1.
 - Analyse representative driver pace from valid laps.
-- Estimate lap-time change against tyre age by driver, compound and stint.
-- Extract pit-in/pit-out intervals where possible.
+- Normalize tyre compounds and track tyre-life and stint values.
+- Estimate lap-time change against tyre age within each driver/compound/stint, with fit quality.
+- Extract pit-in/pit-out intervals and nearby lap-level track status and race-control messages.
+- Calculate the five preceding race-level Safety Car, Virtual Safety Car and Red Flag frequencies for the circuit.
 - Inspect available track-status and race-control messages.
 - Run specialist analyses in parallel through LangGraph.
 - Critique evidence, identify targeted retries and re-run affected specialists.
-- Apply a bounded retry loop and mandatory final validation.
+- Apply bounded retries and validation that can block unsupported compound rankings or causal strategy claims.
 - Produce structured reports that distinguish observations, estimates and hypotheses.
-- Expose the engine through FastAPI, Streamlit and an Agensi-style skill package.
+- Expose the engine through FastAPI, Streamlit and an agent skill package.
 
 ## State-flow diagram
 
@@ -27,10 +29,11 @@ flowchart TD
     LOAD --> QUALITY[Validate session data]
 
     QUALITY -->|Invalid data| STOP
-    QUALITY -->|Valid data| PACE[Pace analyst]
-    QUALITY --> TYRE[Tyre analyst]
-    QUALITY --> PIT[Pit strategy analyst]
-    QUALITY --> EVENT[Race events analyst]
+    QUALITY -->|Valid data| HISTORY[Five-race circuit history]
+    HISTORY --> PACE[Pace analyst]
+    HISTORY --> TYRE[Tyre analyst]
+    HISTORY --> PIT[Pit strategy analyst]
+    HISTORY --> EVENT[Race events analyst]
 
     PACE --> SYNTH[Evidence synthesis]
     TYRE --> SYNTH
@@ -58,6 +61,7 @@ LangGraph passes a shared `RaceAnalysisState` through the workflow. Key fields i
 | `season`, `grand_prix`, `question`, `drivers` | User's analysis request |
 | `session`, `laps` | Loaded FastF1 session and lap data |
 | `data_quality` | Required-field and data-availability checks |
+| `circuit_history` | Five preceding races and Safety Car, Virtual Safety Car and Red Flag frequencies |
 | `pace`, `tyres`, `pits`, `events` | Specialist analysis outputs |
 | `evidence` | Combined evidence supplied to the critics |
 | `critique` | Findings and selected retry targets |
@@ -93,7 +97,18 @@ streamlit run frontend/streamlit_app.py
 
 UI: http://localhost:8501 · API docs: http://localhost:8000/docs · Health: http://localhost:8000/health
 
-Set `OPENAI_API_KEY` in `.env` for optional LLM critique and report synthesis. Deterministic analysis remains available without an API key.
+Set the required local configuration in `.env`:
+
+```dotenv
+F1_USERNAME=your-formula1-email@example.com
+F1_PASSWORD=your-password
+F1_CACHE_DIR=./data/fastf1
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+LOG_LEVEL=INFO
+```
+
+FastF1 credentials are used for endpoints that require Formula 1 authentication. Keep `.env` private; it is excluded by `.gitignore`. `OPENAI_API_KEY` is optional: deterministic analysis remains available without it. `LOG_LEVEL` accepts standard Python levels such as `DEBUG`, `INFO`, `WARNING` or `ERROR`.
 
 ## Example API request
 
@@ -124,15 +139,21 @@ Default retry budget: 2 rounds (configurable from 0 to 3).
 pytest -q
 ```
 
+The suite currently covers pace calculations, tyre slopes, compound normalization, pit/event context, circuit event detection, canceled-session matching and CHEQUERED FLAG false positives.
+
 ## Agent Skill
 
 `skills/f1-race-strategy-analyst/SKILL.md` contains the reusable workflow and evidence guardrails. The skill is not a hosted runtime; use this repository's API or provide the compatible agent with FastF1/Python tools.
 
 ## Limitations
 
-- Tyre-age regression is descriptive, not causal.
+- Tyre-age regression is descriptive, not causal; negative slopes may reflect fuel burn, traffic clearing or track evolution.
+- Compound slopes are only compared safely within normalized driver/compound/stint groups.
 - Traffic, fuel, track evolution, weather, damage and neutralisations confound pace.
 - Pit-in to pit-out time is not stationary tyre-change duration or total strategic loss.
+- Race-event proximity does not prove that an event caused a pit stop.
+- Five-race circuit frequencies are historical descriptors, not forecasts or probabilities of a future event.
+- Canceled or mismatched historical sessions are excluded from circuit-frequency denominators.
 - Counterfactual strategy outcomes are estimates, not certainties.
 - This is an independent project, not an official F1 product. It has no access to team-internal data.
 

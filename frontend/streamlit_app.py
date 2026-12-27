@@ -31,5 +31,13 @@ if submitted:
         with st.expander('Critic findings'): st.json(result.get('critique', {}))
         with st.expander('Final validation'): st.json(validation)
         st.info(result.get('disclaimer', ''))
+        with st.expander('Circuit history (5 years)', expanded=True):
+            history = result.get('evidence', {}).get('circuit_history', {})
+            c1, c2, c3 = st.columns(3)
+            c1.metric('Safety car race probability', 'Unavailable' if history.get('safety_car_race_probability') is None else f"{history['safety_car_race_probability']:.1%}")
+            c2.metric('Virtual safety car probability', 'Unavailable' if history.get('virtual_safety_car_race_probability') is None else f"{history['virtual_safety_car_race_probability']:.1%}")
+            c3.metric('Red flag probability', 'Unavailable' if history.get('red_flag_race_probability') is None else f"{history['red_flag_race_probability']:.1%}")
+            st.caption(f"Based on {history.get('available_race_count', 0)} available races: {history.get('requested_seasons', [])}")
+            st.json(history)
     except requests.RequestException as exc:
         st.error(f'API request failed: {exc}')

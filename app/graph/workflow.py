@@ -1,23 +1,24 @@
 from langgraph.graph import StateGraph, START, END
 from app.graph.state import RaceAnalysisState
 from app.graph.nodes.router import input_router
-from app.graph.nodes.data_loader import session_loader, data_quality
+from app.graph.nodes.data_loader import circuit_history_loader, session_loader, data_quality
 from app.graph.nodes.analysts import pace_node, tyre_node, pit_node, event_node
 from app.graph.nodes.iteration import evidence_synthesis, deterministic_critic, llm_critic, retry_router, targeted_reanalysis, final_validator, report_generator
 
 
 def build_graph():
     g = StateGraph(RaceAnalysisState)
-    nodes = {'input_router': input_router, 'session_loader': session_loader, 'data_quality': data_quality, 'pace_analysis': pace_node, 'tyre_analysis': tyre_node, 'pit_analysis': pit_node, 'event_analysis': event_node, 'evidence_synthesis': evidence_synthesis, 'deterministic_critic': deterministic_critic, 'llm_critic': llm_critic, 'targeted_reanalysis': targeted_reanalysis, 'final_validator': final_validator, 'report_generator': report_generator}
+    nodes = {'input_router': input_router, 'session_loader': session_loader, 'data_quality': data_quality, 'circuit_history': circuit_history_loader, 'pace_analysis': pace_node, 'tyre_analysis': tyre_node, 'pit_analysis': pit_node, 'event_analysis': event_node, 'evidence_synthesis': evidence_synthesis, 'deterministic_critic': deterministic_critic, 'llm_critic': llm_critic, 'targeted_reanalysis': targeted_reanalysis, 'final_validator': final_validator, 'report_generator': report_generator}
     for name, fn in nodes.items():
         g.add_node(name, fn)
     g.add_edge(START, 'input_router')
     g.add_conditional_edges('input_router', lambda s: 'stop' if s.get('error') else 'load', {'stop': END, 'load': 'session_loader'})
     g.add_conditional_edges('session_loader', lambda s: 'stop' if s.get('error') else 'quality', {'stop': END, 'quality': 'data_quality'})
-    g.add_conditional_edges('data_quality', lambda s: 'stop' if not s.get('data_quality', {}).get('valid') else 'run', {'stop': END, 'run': 'pace_analysis'})
-    g.add_edge('data_quality', 'tyre_analysis')
-    g.add_edge('data_quality', 'pit_analysis')
-    g.add_edge('data_quality', 'event_analysis')
+    g.add_conditional_edges('data_quality', lambda s: 'stop' if not s.get('data_quality', {}).get('valid') else 'history', {'stop': END, 'history': 'circuit_history'})
+    g.add_edge('circuit_history', 'pace_analysis')
+    g.add_edge('circuit_history', 'tyre_analysis')
+    g.add_edge('circuit_history', 'pit_analysis')
+    g.add_edge('circuit_history', 'event_analysis')
     g.add_edge(['pace_analysis', 'tyre_analysis', 'pit_analysis', 'event_analysis'], 'evidence_synthesis')
     g.add_edge('evidence_synthesis', 'deterministic_critic')
     g.add_edge('deterministic_critic', 'llm_critic')

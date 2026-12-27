@@ -21,3 +21,4 @@ class RaceAnalysisState(TypedDict, total=False):
     validation: dict
     report: dict
     error: str
+    circuit_history: dict

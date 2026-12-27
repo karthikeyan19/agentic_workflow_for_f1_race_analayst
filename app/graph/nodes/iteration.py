@@ -6,7 +6,7 @@ SECTIONS = {'pace', 'tyres', 'pits', 'events'}
 
 
 def evidence_synthesis(state: dict) -> dict:
-    return {'evidence': {'race': {'season': state['season'], 'grand_prix': state['grand_prix']}, 'question': state['question'], 'data_quality': state.get('data_quality', {}), 'pace': state.get('pace', {}), 'tyres': state.get('tyres', {}), 'pits': state.get('pits', {}), 'events': state.get('events', {})}}
+    return {'evidence': {'race': {'season': state['season'], 'grand_prix': state['grand_prix']}, 'question': state['question'], 'data_quality': state.get('data_quality', {}), 'circuit_history': state.get('circuit_history', {}), 'pace': state.get('pace', {}), 'tyres': state.get('tyres', {}), 'pits': state.get('pits', {}), 'events': state.get('events', {})}}
 
 
 def deterministic_critic(state: dict) -> dict:
@@ -29,7 +29,7 @@ def llm_critic(state: dict) -> dict:
     try:
         from langchain_openai import ChatOpenAI
         model = ChatOpenAI(model=os.getenv('OPENAI_MODEL', 'gpt-4o-mini'), temperature=0)
-        prompt = ('Audit this F1 strategy evidence. Return JSON with unsupported_claims, contradictions, missing_context, retry_targets (only pace, tyres, pits, events), verdict (pass/revise). Never invent facts.\n' + json.dumps(state.get('evidence', {}), default=str))
+        prompt = ('Audit this F1 strategy evidence. Reject unsupported compound rankings across unrelated drivers or stints. Reject claims that pit timing caused an outcome unless the evidence connects the pit lap to race events. Return JSON with unsupported_claims, contradictions, missing_context, retry_targets (only pace, tyres, pits, events), verdict (pass/revise). Never invent facts.\n' + json.dumps(state.get('evidence', {}), default=str))
         raw = model.invoke(prompt).content
         match = re.search(r'\{.*\}', str(raw), re.S)
         parsed = json.loads(match.group(0)) if match else {}
@@ -59,6 +59,21 @@ def final_validator(state: dict) -> dict:
     issues = []
     if not state.get('data_quality', {}).get('valid'):
         issues.append('Required session data did not pass validation.')
+
+    tyres = state.get('evidence', {}).get('tyres', {})
+    stints = tyres.get('stints', []) if tyres.get('available') else []
+    if stints:
+        weak_fits = [s for s in stints if s.get('fit_rmse_seconds', 0) > 2.0]
+        if len(weak_fits) == len(stints):
+            issues.append('Tyre-age fits are too weak across all available stints for degradation conclusions.')
+
+    pits = state.get('evidence', {}).get('pits', {})
+    for stop in pits.get('stops', []):
+        context = stop.get('event_context', {})
+        if not context.get('track_status') and not context.get('race_control'):
+            issues.append('A pit stop could not be matched to available lap or race-event context.')
+            break
+
     if state.get('critique', {}).get('retry_targets') and int(state.get('retry_count', 0)) >= int(state.get('max_retries', 2)):
         issues.append('Retry budget reached with unresolved critique targets.')
     return {'validation': {'passed': not issues, 'blockers': issues, 'retry_rounds': int(state.get('retry_count', 0)), 'max_retry_rounds': int(state.get('max_retries', 2)), 'note': 'Unavailable inputs are disclosed, not fabricated.'}}
@@ -71,7 +86,7 @@ def report_generator(state: dict) -> dict:
         try:
             from langchain_openai import ChatOpenAI
             model = ChatOpenAI(model=os.getenv('OPENAI_MODEL', 'gpt-4o-mini'), temperature=0)
-            prompt = ('Answer the F1 strategy question only from supplied evidence. Distinguish observations, calculations and hypotheses. Do not invent team intent, radio, fuel, telemetry or tyre temperatures. State unavailable sections and unresolved blockers.\nQUESTION: ' + state['question'] + '\nEVIDENCE: ' + json.dumps(evidence, default=str) + '\nCRITIQUE: ' + json.dumps(critique, default=str) + '\nVALIDATION: ' + json.dumps(validation, default=str))
+            prompt = ('Answer the F1 strategy question only from supplied evidence. Distinguish observations, calculations and hypotheses. Do not rank compounds across unrelated drivers or stints. Do not claim a pit stop caused an outcome unless event timing is explicitly linked and causation remains uncertain. Do not invent team intent, radio, fuel, telemetry or tyre temperatures. State unavailable sections and unresolved blockers.\nQUESTION: ' + state['question'] + '\nEVIDENCE: ' + json.dumps(evidence, default=str) + '\nCRITIQUE: ' + json.dumps(critique, default=str) + '\nVALIDATION: ' + json.dumps(validation, default=str))
             answer = model.invoke(prompt).content
         except Exception as exc:
             answer += f' LLM synthesis unavailable ({type(exc).__name__}).'
