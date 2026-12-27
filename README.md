@@ -14,17 +14,59 @@ Evidence-first, iterative multi-agent workflow for analysing historical Formula 
 - Produce structured reports that distinguish observations, estimates and hypotheses.
 - Expose the engine through FastAPI, Streamlit and an Agensi-style skill package.
 
-## Architecture
+## State-flow diagram
 
-```text
-Streamlit / Agent Skill -> FastAPI -> LangGraph
-  -> FastF1 session loader -> data-quality gate
-  -> parallel: Pace | Tyres | Pit strategy | Events
-  -> Evidence synthesis -> Critic
-  -> targeted re-analysis (bounded loop) -> Final validator -> Report
+The following diagram shows the LangGraph execution path, including the parallel specialist branches and bounded critique/re-analysis loop.
+
+```mermaid
+flowchart TD
+    START([Start]) --> INPUT[Input router]
+    INPUT -->|Invalid request| STOP([Stop with error])
+    INPUT -->|Valid request| LOAD[Load FastF1 race session]
+    LOAD -->|Load failed| STOP
+    LOAD --> QUALITY[Validate session data]
+
+    QUALITY -->|Invalid data| STOP
+    QUALITY -->|Valid data| PACE[Pace analyst]
+    QUALITY --> TYRE[Tyre analyst]
+    QUALITY --> PIT[Pit strategy analyst]
+    QUALITY --> EVENT[Race events analyst]
+
+    PACE --> SYNTH[Evidence synthesis]
+    TYRE --> SYNTH
+    PIT --> SYNTH
+    EVENT --> SYNTH
+
+    SYNTH --> DCRITIC[Deterministic critic]
+    DCRITIC --> LCRIT[Optional LLM critic]
+    LCRIT --> ROUTE{Retry targets found<br/>and retry budget remains?}
+
+    ROUTE -->|Yes| TARGET[Targeted re-analysis]
+    TARGET -->|Only selected specialists rerun| SYNTH
+
+    ROUTE -->|No| VALIDATE[Final validator]
+    VALIDATE --> REPORT[Generate evidence-backed report]
+    REPORT --> END([End])
 ```
 
-Python performs numerical calculations. The LLM is optional and is used for semantic critique and narrative synthesis, not numerical truth.
+### State carried between nodes
+
+LangGraph passes a shared `RaceAnalysisState` through the workflow. Key fields include:
+
+| State field | Purpose |
+|---|---|
+| `season`, `grand_prix`, `question`, `drivers` | User's analysis request |
+| `session`, `laps` | Loaded FastF1 session and lap data |
+| `data_quality` | Required-field and data-availability checks |
+| `pace`, `tyres`, `pits`, `events` | Specialist analysis outputs |
+| `evidence` | Combined evidence supplied to the critics |
+| `critique` | Findings and selected retry targets |
+| `retry_count`, `max_retries` | Bounded iteration control |
+| `validation` | Final validation outcome and blockers |
+| `report` | Final report returned by the workflow |
+
+The retry loop is bounded (default: 2 rounds). When retry targets are present and the retry budget remains, only the selected specialist nodes are rerun. Otherwise, the workflow proceeds to final validation and report generation.
+
 
 ## Historical data coverage
 
