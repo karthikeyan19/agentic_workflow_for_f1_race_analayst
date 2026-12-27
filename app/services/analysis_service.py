@@ -56,8 +56,7 @@ def pit_analysis(laps: pd.DataFrame, drivers: list[str] | None = None) -> dict:
     stops = []
     for driver, group in df.groupby('Driver'):
         group = group.sort_values('LapNumber')
-        pit_ins = group[group['PitInTime'].notna()]
-        for row in pit_ins.itertuples():
+        for row in group[group['PitInTime'].notna()].itertuples():
             later_out = group.loc[group['LapNumber'] > row.LapNumber, 'PitOutTime'].dropna()
             if later_out.empty:
                 continue
